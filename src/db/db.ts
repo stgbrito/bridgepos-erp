@@ -149,7 +149,13 @@ export interface InvoiceItem {
   course?: 'ENTRADA' | 'FUERTE' | 'POSTRE' | 'BEBIDA';
   isCourtesy?: boolean;
   extras?: InvoiceItemExtra[];
+  selectedOptions?: {
+    groupTitle: string;
+    choiceLabel: string;
+    priceDelta?: number;
+  }[];
   costType?: 'MANO_DE_OBRA' | 'MATERIALES' | 'GENERAL';
+  assignedSubAccountIds?: string[];
 }
 
 export interface IssuedDocument {
@@ -183,6 +189,8 @@ export interface IssuedDocument {
   balanceDue: number;
   goesTo607: boolean; // false si isFiscal === false
   goesTo606: boolean; // true para B11 / B13
+  status?: 'ACTIVE' | 'CANCELLED'; // Protección contra doble anulación B04
+  cancelledByNcf?: string; // Código B04 o nota interna que anuló esta factura
   createdAt: string;
   syncStatus: 'LOCAL_ONLY' | 'SYNCED';
 }
@@ -210,6 +218,22 @@ export interface ClientProfile {
   createdAt: string;
 }
 
+export interface ProductOptionChoice {
+  id: string;
+  label: string;
+  priceDelta?: number;
+  isDefault?: boolean;
+}
+
+export interface ProductOptionGroup {
+  id: string;
+  title: string;
+  required: boolean;
+  selectionMode: 'SINGLE' | 'MULTIPLE';
+  maxSelections?: number;
+  choices: ProductOptionChoice[];
+}
+
 export interface CatalogItem {
   id?: number;
   brandId: BrandId;
@@ -222,6 +246,7 @@ export interface CatalogItem {
   stock?: number;
   taxExempt?: boolean;
   station?: 'COCINA' | 'BAR';
+  optionGroups?: ProductOptionGroup[];
   active: boolean;
 }
 
@@ -291,9 +316,20 @@ export interface ServiceOrder {
 
 export type RestaurantZone = 'SALON' | 'TERRAZA' | 'VIP' | 'EVENTOS';
 
-export type TableStatus = 'LIBRE' | 'OCUPADA' | 'PRE_CUENTA';
+export type TableStatus = 'LIBRE' | 'OCUPADA' | 'PRE_CUENTA' | 'INACTIVA';
 
 export type RestaurantOrderType = 'SALON' | 'PARA_LLEVAR' | 'DELIVERY';
+
+export interface TableSubAccount {
+  id: string;
+  name: string;
+  colorIndex: number;
+  isGroup?: boolean;
+  memberLabels?: string[];
+  status: 'OPEN' | 'PAID';
+  paidDocCode?: string;
+  paidAmount?: number;
+}
 
 export interface RestaurantTableAccount {
   id: string; // ej. 'mesa-1'
@@ -301,13 +337,25 @@ export interface RestaurantTableAccount {
   zone: RestaurantZone;
   capacity: number;
   status: TableStatus;
+  disabledReason?: string;
+  combinedTableIds?: string[]; // IDs de mesas secundarias unidas a esta mesa principal
+  combinedWithTableId?: string; // ID de la mesa principal si esta mesa está combinada con otra
+  baseCapacity?: number; // Capacidad original antes de combinar, para restaurar al separar/liberar
   guests: number;
   waiterName: string;
   clientName: string;
   clientRncOrCedula: string;
   includeLegalTip: boolean;
+  exemptItbis?: boolean;
+  discountType?: 'PERCENT' | 'FIXED';
+  discountValue?: number;
+  appliedPromoCode?: string;
   orderType?: RestaurantOrderType;
   splitWays: number;
+  paidShares?: number;
+  totalShares?: number;
+  paidAmount?: number;
+  subAccounts?: TableSubAccount[];
   items: InvoiceItem[];
   openedAt?: string;
 }
@@ -557,6 +605,123 @@ export const INITIAL_CLIENTS: ClientProfile[] = [
   },
 ];
 
+const BURGER_OPTION_GROUPS: ProductOptionGroup[] = [
+  {
+    id: 'burger-termino',
+    title: 'Término de la Carne',
+    required: true,
+    selectionMode: 'SINGLE',
+    choices: [
+      { id: 'medio', label: 'Término Medio (1/2)' },
+      { id: 'tres-cuartos', label: 'Tres Cuartos (3/4)' },
+      { id: 'bien-cocido', label: 'Bien Cocido' },
+    ],
+  },
+  {
+    id: 'burger-acomp',
+    title: 'Acompañamiento',
+    required: true,
+    selectionMode: 'SINGLE',
+    choices: [
+      { id: 'papas-rusticas', label: 'Papas Fritas Rústicas', isDefault: true },
+      { id: 'aros-cebolla', label: 'Aros de Cebolla', priceDelta: 40 },
+      { id: 'batata-frita', label: 'Batata Frita', priceDelta: 50 },
+      { id: 'ensalada-verde', label: 'Ensalada Verde' },
+      { id: 'papas-trufadas', label: 'Papas Trufadas', priceDelta: 85 },
+    ],
+  },
+  {
+    id: 'burger-extras',
+    title: 'Personalizar / Extras',
+    required: false,
+    selectionMode: 'MULTIPLE',
+    choices: [
+      { id: 'sin-cebolla', label: 'Sin Cebolla' },
+      { id: 'sin-pepinillos', label: 'Sin Pepinillos' },
+      { id: 'salsa-aparte', label: 'Salsa Aparte' },
+      { id: 'queso-cheddar', label: 'Queso Cheddar Extra', priceDelta: 75 },
+      { id: 'tocineta-crispy', label: 'Tocineta Crispy', priceDelta: 95 },
+      { id: 'aguacate', label: 'Aguacate', priceDelta: 80 },
+    ],
+  },
+];
+
+const JARRA_OPTION_GROUPS: ProductOptionGroup[] = [
+  {
+    id: 'jarra-dulce',
+    title: 'Endulzante',
+    required: true,
+    selectionMode: 'SINGLE',
+    choices: [
+      { id: 'azucar-reg', label: 'Azúcar Regular', isDefault: true },
+      { id: 'bajo-azucar', label: 'Bajo en Azúcar' },
+      { id: 'stevia', label: 'Sin Azúcar / Stevia' },
+    ],
+  },
+  {
+    id: 'jarra-prep',
+    title: 'Preparación',
+    required: false,
+    selectionMode: 'SINGLE',
+    choices: [
+      { id: 'frappe', label: 'Frappé (Frozen)', isDefault: true },
+      { id: 'cubos', label: 'Con Hielo en Cubos' },
+    ],
+  },
+];
+
+const ALITAS_OPTION_GROUPS: ProductOptionGroup[] = [
+  {
+    id: 'alitas-dip',
+    title: 'Aderezo / Dip',
+    required: true,
+    selectionMode: 'SINGLE',
+    choices: [
+      { id: 'ranch', label: 'Ranch Artesanal' },
+      { id: 'blue-cheese', label: 'Blue Cheese' },
+      { id: 'honey-mustard', label: 'Honey Mustard' },
+      { id: 'sin-aderezo', label: 'Sin Aderezo' },
+    ],
+  },
+  {
+    id: 'alitas-estilo',
+    title: 'Estilo',
+    required: false,
+    selectionMode: 'SINGLE',
+    choices: [
+      { id: 'mezclada', label: 'Salsa Mezclada', isDefault: true },
+      { id: 'aparte', label: 'Salsa Aparte' },
+      { id: 'extra-crujiente', label: 'Extra Crujientes' },
+    ],
+  },
+];
+
+const YAROA_OPTION_GROUPS: ProductOptionGroup[] = [
+  {
+    id: 'yaroa-base',
+    title: 'Base de la Yaroa',
+    required: true,
+    selectionMode: 'SINGLE',
+    choices: [
+      { id: 'maduro', label: 'Plátano Maduro' },
+      { id: 'papas', label: 'Papas Fritas' },
+      { id: 'mixta', label: 'Mixta (Maduro + Papas)' },
+    ],
+  },
+  {
+    id: 'yaroa-salsas',
+    title: 'Salsas por Encima',
+    required: false,
+    selectionMode: 'MULTIPLE',
+    choices: [
+      { id: 'mayoketchup', label: 'Mayoketchup', isDefault: true },
+      { id: 'queso-extra', label: 'Salsa de Queso Extra', priceDelta: 60 },
+      { id: 'salsa-ajo', label: 'Salsa de Ajo' },
+      { id: 'sin-salsas', label: 'Sin Salsas' },
+    ],
+  },
+];
+
 export const INITIAL_CATALOG_ITEMS: CatalogItem[] = [
   // 1. BRIDGE TO SOLUTIONS (bridge-tech)
   {
@@ -697,6 +862,7 @@ export const INITIAL_CATALOG_ITEMS: CatalogItem[] = [
     isService: false,
     stock: 50,
     station: 'COCINA',
+    optionGroups: BURGER_OPTION_GROUPS,
     active: true,
   },
   {
@@ -709,6 +875,45 @@ export const INITIAL_CATALOG_ITEMS: CatalogItem[] = [
     isService: false,
     stock: 25,
     station: 'COCINA',
+    optionGroups: [
+      {
+        id: 'parrilla-termino',
+        title: 'Término de la Res',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'medio', label: 'Término Medio (1/2)' },
+          { id: 'tres-cuartos', label: 'Tres Cuartos (3/4)' },
+          { id: 'bien-cocido', label: 'Bien Cocido' },
+        ],
+      },
+      {
+        id: 'parrilla-guarniciones',
+        title: 'Guarniciones Familiares (Elige hasta 2)',
+        required: true,
+        selectionMode: 'MULTIPLE',
+        maxSelections: 2,
+        choices: [
+          { id: 'papas-rusticas', label: 'Papas Fritas Rústicas' },
+          { id: 'tostones', label: 'Tostones Crujientes' },
+          { id: 'yuca-frita', label: 'Yuca Frita' },
+          { id: 'bollitos-yuca', label: 'Bollitos de Yuca' },
+          { id: 'ensalada-verde', label: 'Ensalada Verde' },
+        ],
+      },
+      {
+        id: 'parrilla-salsas',
+        title: 'Salsas Incluidas',
+        required: false,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'chimi-bbq', label: 'Chimichurri + BBQ', isDefault: true },
+          { id: 'solo-chimi', label: 'Solo Chimichurri' },
+          { id: 'solo-bbq', label: 'Solo BBQ' },
+          { id: 'salsas-aparte', label: 'Salsas Aparte' },
+        ],
+      },
+    ],
     active: true,
   },
   {
@@ -732,6 +937,7 @@ export const INITIAL_CATALOG_ITEMS: CatalogItem[] = [
     isService: false,
     stock: 40,
     station: 'BAR',
+    optionGroups: JARRA_OPTION_GROUPS,
     active: true,
   },
   {
@@ -756,6 +962,586 @@ export const INITIAL_CATALOG_ITEMS: CatalogItem[] = [
     isService: false,
     stock: 20,
     station: 'COCINA',
+    active: true,
+  },
+  // ENTRADAS & SIDES (7)
+  {
+    brandId: 'metro-food',
+    code: 'MF-SID-07',
+    name: 'Papas Rústicas Trufadas con Parmesano',
+    category: 'Entradas & Sides',
+    unit: 'ORD',
+    price: 290,
+    isService: false,
+    stock: 60,
+    station: 'COCINA',
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-SID-08',
+    name: 'Loaded Fries Bacon, Cheddar & Ranch',
+    category: 'Entradas & Sides',
+    unit: 'ORD',
+    price: 385,
+    isService: false,
+    stock: 45,
+    station: 'COCINA',
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-SID-09',
+    name: 'Alitas BBQ Glaseadas (8 Unidades)',
+    category: 'Entradas & Sides',
+    unit: 'ORD',
+    price: 495,
+    isService: false,
+    stock: 40,
+    station: 'COCINA',
+    optionGroups: ALITAS_OPTION_GROUPS,
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-SID-10',
+    name: 'Alitas Buffalo Picantes con Blue Cheese (8 Uds)',
+    category: 'Entradas & Sides',
+    unit: 'ORD',
+    price: 495,
+    isService: false,
+    stock: 40,
+    station: 'COCINA',
+    optionGroups: ALITAS_OPTION_GROUPS,
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-SID-11',
+    name: 'Aros de Cebolla Empanizados Crujientes',
+    category: 'Entradas & Sides',
+    unit: 'ORD',
+    price: 260,
+    isService: false,
+    stock: 50,
+    station: 'COCINA',
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-SID-12',
+    name: 'Mozzarella Sticks con Salsa Marinara (6 Uds)',
+    category: 'Entradas & Sides',
+    unit: 'ORD',
+    price: 340,
+    isService: false,
+    stock: 45,
+    station: 'COCINA',
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-SID-13',
+    name: 'Tostones Rellenos de Ropa Vieja & Queso (4 Uds)',
+    category: 'Entradas & Sides',
+    unit: 'ORD',
+    price: 420,
+    isService: false,
+    stock: 30,
+    station: 'COCINA',
+    active: true,
+  },
+  // SÁNDWICHES & BURGERS (5)
+  {
+    brandId: 'metro-food',
+    code: 'MF-BUR-14',
+    name: 'Philly Cheesesteak de Ribeye & Provolone',
+    category: 'Sándwiches & Burgers',
+    unit: 'UND',
+    price: 540,
+    isService: false,
+    stock: 40,
+    station: 'COCINA',
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BUR-15',
+    name: 'Johnnie Pulled Pork Sándwich (Cocción 8 Horas)',
+    category: 'Sándwiches & Burgers',
+    unit: 'UND',
+    price: 475,
+    isService: false,
+    stock: 35,
+    station: 'COCINA',
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BUR-16',
+    name: 'Crispy Chicken BBQ & Coleslaw Sándwich',
+    category: 'Sándwiches & Burgers',
+    unit: 'UND',
+    price: 465,
+    isService: false,
+    stock: 40,
+    station: 'COCINA',
+    optionGroups: [
+      {
+        id: 'crispy-salsa',
+        title: 'Salsa / Picante',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'bbq-clasica', label: 'BBQ Clásica' },
+          { id: 'buffalo-picante', label: 'Buffalo Picante' },
+          { id: 'honey-mustard', label: 'Honey Mustard' },
+          { id: 'sin-salsa', label: 'Sin Salsa' },
+        ],
+      },
+      {
+        id: 'crispy-acomp',
+        title: 'Acompañamiento',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'papas-fritas', label: 'Papas Fritas', isDefault: true },
+          { id: 'coleslaw-extra', label: 'Coleslaw Extra' },
+          { id: 'aros-cebolla', label: 'Aros de Cebolla', priceDelta: 40 },
+        ],
+      },
+    ],
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BUR-17',
+    name: 'Bacon Truffle Burger Angus (Brioche Tostado)',
+    category: 'Sándwiches & Burgers',
+    unit: 'UND',
+    price: 750,
+    isService: false,
+    stock: 35,
+    station: 'COCINA',
+    optionGroups: BURGER_OPTION_GROUPS,
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BUR-18',
+    name: 'Classic Cheeseburger Metro con Papas',
+    category: 'Sándwiches & Burgers',
+    unit: 'UND',
+    price: 520,
+    isService: false,
+    stock: 50,
+    station: 'COCINA',
+    optionGroups: BURGER_OPTION_GROUPS,
+    active: true,
+  },
+  // PLATOS FUERTES (4)
+  {
+    brandId: 'metro-food',
+    code: 'MF-PLT-19',
+    name: 'Yaroa de Costilla Desmechada & Queso Gratinado',
+    category: 'Platos Fuertes',
+    unit: 'ORD',
+    price: 620,
+    isService: false,
+    stock: 35,
+    station: 'COCINA',
+    optionGroups: YAROA_OPTION_GROUPS,
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-PLT-20',
+    name: 'Yaroa de Pollo en Crema & Maíz Dulce',
+    category: 'Platos Fuertes',
+    unit: 'ORD',
+    price: 540,
+    isService: false,
+    stock: 35,
+    station: 'COCINA',
+    optionGroups: YAROA_OPTION_GROUPS,
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-PLT-21',
+    name: 'Fish & Chips Artesanal con Tártara Cítrica',
+    category: 'Platos Fuertes',
+    unit: 'ORD',
+    price: 640,
+    isService: false,
+    stock: 25,
+    station: 'COCINA',
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-PLT-22',
+    name: 'Pechuga Teriyaki al Grill con Arroz Frito',
+    category: 'Platos Fuertes',
+    unit: 'ORD',
+    price: 610,
+    isService: false,
+    stock: 30,
+    station: 'COCINA',
+    optionGroups: [
+      {
+        id: 'pechuga-guarn',
+        title: 'Guarnición',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'arroz-frito', label: 'Arroz Frito Especial' },
+          { id: 'arroz-blanco', label: 'Arroz Blanco' },
+          { id: 'vegetales', label: 'Vegetales Salteados' },
+          { id: 'tostones', label: 'Tostones Crujientes' },
+          { id: 'pure-papa', label: 'Puré de Papa' },
+        ],
+      },
+    ],
+    active: true,
+  },
+  // PARRILLA (3)
+  {
+    brandId: 'metro-food',
+    code: 'MF-PAR-23',
+    name: 'Churrasco Angus Importado (12 oz) + Guarnición',
+    category: 'Parrilla',
+    unit: 'ORD',
+    price: 1350,
+    isService: false,
+    stock: 20,
+    station: 'COCINA',
+    optionGroups: [
+      {
+        id: 'churrasco-termino',
+        title: 'Término de Cocción',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'blue', label: 'Azul / Sellado (Blue)' },
+          { id: 'rojo', label: 'Término Rojo (1/4)' },
+          { id: 'medio', label: 'Término Medio (1/2)' },
+          { id: 'tres-cuartos', label: 'Tres Cuartos (3/4)' },
+          { id: 'bien-cocido', label: 'Bien Cocido' },
+        ],
+      },
+      {
+        id: 'churrasco-guarnicion',
+        title: 'Guarnición Incluida',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'papas-rusticas', label: 'Papas Fritas Rústicas' },
+          { id: 'tostones', label: 'Tostones Crujientes' },
+          { id: 'yuca-mojo', label: 'Yuca Frita al Mojo' },
+          { id: 'moro-guandules', label: 'Arroz Moro de Guandules' },
+          { id: 'cesar', label: 'Ensalada César Fresca' },
+          { id: 'pure-trufado', label: 'Puré de Papa Trufado', priceDelta: 75 },
+          { id: 'vegetales-grill', label: 'Vegetales al Grill' },
+        ],
+      },
+      {
+        id: 'churrasco-salsa',
+        title: 'Salsa de Acompañamiento',
+        required: false,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'chimichurri', label: 'Chimichurri Artesanal', isDefault: true },
+          { id: 'mantequilla-ajo', label: 'Mantequilla de Ajo & Hierbas' },
+          { id: 'bbq-ahumada', label: 'Salsa BBQ Ahumada' },
+          { id: 'pimienta-negra', label: 'Salsa de Pimienta Negra', priceDelta: 60 },
+          { id: 'sin-salsa', label: 'Sin Salsa' },
+        ],
+      },
+    ],
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-PAR-24',
+    name: 'Costillas St. Louis BBQ Full Rack',
+    category: 'Parrilla',
+    unit: 'ORD',
+    price: 1490,
+    isService: false,
+    stock: 18,
+    station: 'COCINA',
+    optionGroups: [
+      {
+        id: 'costillas-salsa',
+        title: 'Glaseado / Salsa',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'bbq-clasica', label: 'BBQ Clásica Ahumada' },
+          { id: 'bbq-bourbon', label: 'BBQ Miel & Bourbon' },
+          { id: 'bbq-chipotle', label: 'BBQ Picante Chipotle' },
+          { id: 'dry-rub', label: 'Dry Rub + Salsa Aparte' },
+        ],
+      },
+      {
+        id: 'costillas-guarn',
+        title: 'Guarnición',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'papas-rusticas', label: 'Papas Fritas Rústicas' },
+          { id: 'elote', label: 'Elote Asado' },
+          { id: 'coleslaw', label: 'Ensalada Coleslaw' },
+          { id: 'tostones', label: 'Tostones Crujientes' },
+          { id: 'pure-papa', label: 'Puré de Papa', priceDelta: 60 },
+        ],
+      },
+    ],
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-PAR-25',
+    name: 'Pincho Mixto Artesanal (Res, Pollo & Vegetales)',
+    category: 'Parrilla',
+    unit: 'ORD',
+    price: 780,
+    isService: false,
+    stock: 28,
+    station: 'COCINA',
+    optionGroups: [
+      {
+        id: 'pincho-termino',
+        title: 'Término de la Res',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'medio', label: 'Término Medio (1/2)' },
+          { id: 'tres-cuartos', label: 'Tres Cuartos (3/4)' },
+          { id: 'bien-cocido', label: 'Bien Cocido' },
+        ],
+      },
+      {
+        id: 'pincho-guarn',
+        title: 'Guarnición',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'papas-fritas', label: 'Papas Fritas' },
+          { id: 'tostones', label: 'Tostones Crujientes' },
+          { id: 'yuca-frita', label: 'Yuca Frita' },
+          { id: 'ensalada-mixta', label: 'Ensalada Mixta' },
+        ],
+      },
+    ],
+    active: true,
+  },
+  // BEBIDAS (6)
+  {
+    brandId: 'metro-food',
+    code: 'MF-BEB-26',
+    name: 'Jarra Chinola Frappé Natural (1.5 Lts)',
+    category: 'Bebidas',
+    unit: 'UND',
+    price: 460,
+    isService: false,
+    stock: 35,
+    station: 'BAR',
+    optionGroups: JARRA_OPTION_GROUPS,
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BEB-27',
+    name: 'Cerveza Presidente Grande Fría (650 ml)',
+    category: 'Bebidas',
+    unit: 'UND',
+    price: 250,
+    isService: false,
+    stock: 80,
+    station: 'BAR',
+    optionGroups: [
+      {
+        id: 'presi-variante',
+        title: 'Variante',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'normal', label: 'Presidente Normal (Verde)' },
+          { id: 'light', label: 'Presidente Light' },
+          { id: 'golden', label: 'Presidente Golden Light' },
+        ],
+      },
+      {
+        id: 'presi-servicio',
+        title: 'Servicio',
+        required: false,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'vestida-novia', label: 'Vestida de Novia (Bien Fría)', isDefault: true },
+          { id: 'vasos-frios', label: 'Con Vasos Fríos' },
+          { id: 'limon-sal', label: 'Con Limón y Sal' },
+        ],
+      },
+    ],
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BEB-28',
+    name: 'Cubetazo de 6 Cervezas Frías en Hielo',
+    category: 'Bebidas',
+    unit: 'CUB',
+    price: 1350,
+    isService: false,
+    stock: 25,
+    station: 'BAR',
+    optionGroups: [
+      {
+        id: 'cubetazo-sel',
+        title: 'Selección del Cubetazo',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: '6-presi-norm', label: '6 Presidente Normal' },
+          { id: '6-presi-light', label: '6 Presidente Light' },
+          { id: 'mixto-3-3', label: 'Mixto (3 Normal + 3 Light)' },
+          { id: '6-modelo', label: '6 Modelo Especial', priceDelta: 250 },
+          { id: '6-corona', label: '6 Corona Extra', priceDelta: 250 },
+        ],
+      },
+    ],
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BEB-29',
+    name: 'Mojito Clásico de Hierbabuena & Limón',
+    category: 'Bebidas',
+    unit: 'UND',
+    price: 380,
+    isService: false,
+    stock: 50,
+    station: 'BAR',
+    optionGroups: [
+      {
+        id: 'mojito-sabor',
+        title: 'Sabor del Mojito',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'clasico', label: 'Clásico Limón & Hierbabuena' },
+          { id: 'chinola', label: 'Chinola (Maracuyá)' },
+          { id: 'fresa', label: 'Fresa Natural', priceDelta: 40 },
+          { id: 'mango', label: 'Mango Fresh', priceDelta: 40 },
+          { id: 'virgin', label: 'Sin Alcohol (Virgin)' },
+        ],
+      },
+      {
+        id: 'mojito-dulce',
+        title: 'Nivel de Dulce',
+        required: false,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'normal', label: 'Normal', isDefault: true },
+          { id: 'poco-azucar', label: 'Poco Azúcar' },
+          { id: 'stevia', label: 'Sin Azúcar (Stevia)' },
+        ],
+      },
+    ],
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BEB-30',
+    name: 'Coca-Cola / Refresco Lata (355 ml)',
+    category: 'Bebidas',
+    unit: 'UND',
+    price: 110,
+    isService: false,
+    stock: 120,
+    station: 'BAR',
+    optionGroups: [
+      {
+        id: 'refresco-tipo',
+        title: 'Tipo de Refresco',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'coca-regular', label: 'Coca-Cola Regular' },
+          { id: 'coca-zero', label: 'Coca-Cola Zero' },
+          { id: 'sprite-regular', label: 'Sprite Regular' },
+          { id: 'sprite-zero', label: 'Sprite Zero' },
+          { id: 'fanta-naranja', label: 'Fanta Naranja' },
+          { id: 'kola-real', label: 'Kola Real Roja' },
+        ],
+      },
+      {
+        id: 'refresco-hielo',
+        title: 'Servicio / Hielo',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'hielo-limon', label: 'Con Hielo y Limón', isDefault: true },
+          { id: 'hielo-sin-limon', label: 'Con Hielo (Sin Limón)' },
+          { id: 'sin-hielo', label: 'Sin Hielo (Bien Fría)' },
+          { id: 'lata-cerrada', label: 'Lata Cerrada' },
+        ],
+      },
+    ],
+    active: true,
+  },
+  {
+    brandId: 'metro-food',
+    code: 'MF-BEB-31',
+    name: 'Agua Mineral Natural Botella 500 ml',
+    category: 'Bebidas',
+    unit: 'UND',
+    price: 90,
+    isService: false,
+    stock: 120,
+    station: 'BAR',
+    optionGroups: [
+      {
+        id: 'agua-temp',
+        title: 'Temperatura y Gas',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'natural-fria', label: 'Natural Fría' },
+          { id: 'al-tiempo', label: 'Al Tiempo' },
+          { id: 'con-gas', label: 'Con Gas (Sparkling)', priceDelta: 35 },
+        ],
+      },
+    ],
+    active: true,
+  },
+  // POSTRES (1)
+  {
+    brandId: 'metro-food',
+    code: 'MF-POS-32',
+    name: 'Brownie Tibio de Chocolate con Helado & Fudge',
+    category: 'Postres',
+    unit: 'PZA',
+    price: 360,
+    isService: false,
+    stock: 24,
+    station: 'COCINA',
+    optionGroups: [
+      {
+        id: 'brownie-helado',
+        title: 'Sabor de Helado',
+        required: true,
+        selectionMode: 'SINGLE',
+        choices: [
+          { id: 'vainilla', label: 'Vainilla Francesa' },
+          { id: 'chocolate', label: 'Chocolate Belga' },
+          { id: 'dulce-leche', label: 'Dulce de Leche' },
+          { id: 'sin-helado', label: 'Sin Helado' },
+        ],
+      },
+    ],
     active: true,
   },
   // EQUIPOS RETAIL ADICIONALES
@@ -1369,17 +2155,60 @@ export async function ensureDatabaseSeeded(): Promise<void> {
   }
 
   const catalogCount = await db.catalogItems.count();
+  const hasCatalogV2Seed =
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem('bridgepos_catalog_seed_v2') === 'true';
+  const hasCatalogOptionsV3 =
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem('bridgepos_catalog_options_v3') === 'true';
+
   if (catalogCount === 0) {
     await db.catalogItems.bulkPut(INITIAL_CATALOG_ITEMS);
-  } else if (catalogCount < INITIAL_CATALOG_ITEMS.length) {
-    const existingCodes = new Set(
-      (await db.catalogItems.toArray()).map((i) => i.code)
-    );
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('bridgepos_catalog_seed_v2', 'true');
+      localStorage.setItem('bridgepos_catalog_options_v3', 'true');
+    }
+  } else if (
+    catalogCount < INITIAL_CATALOG_ITEMS.length ||
+    !hasCatalogV2Seed ||
+    !hasCatalogOptionsV3
+  ) {
+    const existingRows = await db.catalogItems.toArray();
+    const existingCodes = new Set(existingRows.map((i) => i.code));
     const missing = INITIAL_CATALOG_ITEMS.filter(
       (i) => !existingCodes.has(i.code)
     );
     if (missing.length > 0) {
       await db.catalogItems.bulkAdd(missing);
+    }
+
+    if (!hasCatalogOptionsV3) {
+      const seedByCode = new Map(
+        INITIAL_CATALOG_ITEMS.map((i) => [i.code, i])
+      );
+      for (const row of existingRows) {
+        if (!row.id) continue;
+        const seedItem = seedByCode.get(row.code);
+        if (!seedItem) continue;
+        const patch: Partial<CatalogItem> = {};
+        if (seedItem.optionGroups) {
+          patch.optionGroups = seedItem.optionGroups;
+        }
+        if (
+          row.code === 'MF-BEB-30' &&
+          row.name !== seedItem.name
+        ) {
+          patch.name = seedItem.name;
+        }
+        if (Object.keys(patch).length > 0) {
+          await db.catalogItems.update(row.id, patch);
+        }
+      }
+    }
+
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('bridgepos_catalog_seed_v2', 'true');
+      localStorage.setItem('bridgepos_catalog_options_v3', 'true');
     }
   }
 

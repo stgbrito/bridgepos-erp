@@ -269,6 +269,10 @@ export const DGIIReportsView: React.FC<DGIIReportsViewProps> = ({
         ],
         includeLegalTip: false,
         depositPercentage: 100,
+        isrRetentionAmount:
+          expenseType === 'B11' ? b11Preview.retainedIsr : undefined,
+        itbisRetentionAmount:
+          expenseType === 'B11' ? b11Preview.retainedItbis : undefined,
       });
 
       setSupplierName('');
@@ -325,7 +329,7 @@ export const DGIIReportsView: React.FC<DGIIReportsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-xl font-bold text-slate-900 tracking-[-0.02em]">
               Reportes Fiscales DGII (Formatos 606 & 607)
             </h1>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">

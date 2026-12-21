@@ -33,6 +33,7 @@ export interface FiscalCalculationOptions {
   depositPercentage?: number; // Ej. 50% de abono inicial en SERVICE_MODULE
   globalDiscount?: number; // Descuento global o cupón promocional en RD$
   forceZeroTaxes?: boolean; // Modo Cobrar Sin Impuestos (0% ITBIS y 0% Propina)
+  exactTotalOverride?: number; // Ajuste exacto al centavo para la última cuota de cuenta dividida (PART_SHARE)
 }
 
 export interface FiscalCalculationResult {
@@ -189,6 +190,7 @@ export function calculateInvoiceTotals(
     depositPercentage = 100,
     globalDiscount = 0,
     forceZeroTaxes = false,
+    exactTotalOverride,
   } = options;
 
   let grossSubtotal = 0;
@@ -253,19 +255,120 @@ export function calculateInvoiceTotals(
     }
   }
 
-  const netSubtotal = roundCurrency(taxableBase + exemptAmount);
+  let netSubtotal = roundCurrency(taxableBase + exemptAmount);
 
   // Propina Legal RD (10%) se calcula sobre el subtotal neto antes de ITBIS
-  const legalTipAmount =
+  let legalTipAmount =
     includeLegalTip && !forceZeroTaxes
       ? roundCurrency(netSubtotal * DGII_LEGAL_TIP_RATE)
       : 0;
 
-  const totalAmount = roundCurrency(netSubtotal + itbisAmount + legalTipAmount);
+  let totalAmount = roundCurrency(netSubtotal + itbisAmount + legalTipAmount);
 
   const clampedDeposit = Math.min(100, Math.max(0, depositPercentage));
-  const amountToPayNow = roundCurrency(totalAmount * (clampedDeposit / 100));
-  const balanceDue = roundCurrency(totalAmount - amountToPayNow);
+  let amountToPayNow = roundCurrency(totalAmount * (clampedDeposit / 100));
+  let balanceDue = roundCurrency(totalAmount - amountToPayNow);
+
+  // Ajuste exacto al centavo para la última cuota de Split Bill (PART_SHARE)
+  if (
+    typeof exactTotalOverride === 'number' &&
+    Number.isFinite(exactTotalOverride) &&
+    exactTotalOverride >= 0
+  ) {
+    const targetTotal = roundCurrency(exactTotalOverride);
+    const diff = roundCurrency(targetTotal - totalAmount);
+    if (Math.abs(diff) > 0) {
+      if (!isFiscal || forceZeroTaxes) {
+        const factor =
+          includeLegalTip && !forceZeroTaxes ? 1 + DGII_LEGAL_TIP_RATE : 1;
+        const deltaNet = roundCurrency(diff / factor);
+        exemptAmount = Math.max(0, roundCurrency(exemptAmount + deltaNet));
+        taxableBase = 0;
+        netSubtotal = exemptAmount;
+        itbisAmount = 0;
+        legalTipAmount =
+          includeLegalTip && !forceZeroTaxes
+            ? roundCurrency(netSubtotal * DGII_LEGAL_TIP_RATE)
+            : 0;
+
+        const residual = roundCurrency(
+          targetTotal - roundCurrency(netSubtotal + legalTipAmount)
+        );
+        if (residual !== 0) {
+          if (
+            includeLegalTip &&
+            !forceZeroTaxes &&
+            legalTipAmount + residual >= 0
+          ) {
+            legalTipAmount = roundCurrency(legalTipAmount + residual);
+          } else if (netSubtotal + residual >= 0) {
+            netSubtotal = roundCurrency(netSubtotal + residual);
+            exemptAmount = netSubtotal;
+          } else {
+            netSubtotal = targetTotal;
+            exemptAmount = targetTotal;
+            legalTipAmount = 0;
+          }
+        }
+        totalAmount = roundCurrency(netSubtotal + itbisAmount + legalTipAmount);
+      } else {
+        const taxableFrac = netSubtotal > 0 ? taxableBase / netSubtotal : 1;
+        const factor =
+          1 +
+          taxableFrac * DGII_ITBIS_RATE +
+          (includeLegalTip ? DGII_LEGAL_TIP_RATE : 0);
+        const deltaNet = roundCurrency(diff / factor);
+        const newNet = Math.max(0, roundCurrency(netSubtotal + deltaNet));
+
+        if (netSubtotal > 0) {
+          taxableBase = Math.min(
+            newNet,
+            Math.max(0, roundCurrency(newNet * taxableFrac))
+          );
+          exemptAmount = roundCurrency(newNet - taxableBase);
+        } else {
+          taxableBase = newNet;
+          exemptAmount = 0;
+        }
+        netSubtotal = roundCurrency(taxableBase + exemptAmount);
+        itbisAmount = roundCurrency(taxableBase * DGII_ITBIS_RATE);
+        legalTipAmount = includeLegalTip
+          ? roundCurrency(netSubtotal * DGII_LEGAL_TIP_RATE)
+          : 0;
+
+        const residual = roundCurrency(
+          targetTotal - roundCurrency(netSubtotal + itbisAmount + legalTipAmount)
+        );
+        if (residual !== 0) {
+          if (includeLegalTip && legalTipAmount + residual >= 0) {
+            legalTipAmount = roundCurrency(legalTipAmount + residual);
+          } else if (netSubtotal + residual >= 0) {
+            netSubtotal = roundCurrency(netSubtotal + residual);
+            if (taxableFrac >= 0.5 && taxableBase + residual >= 0) {
+              taxableBase = roundCurrency(taxableBase + residual);
+            } else if (exemptAmount + residual >= 0) {
+              exemptAmount = roundCurrency(exemptAmount + residual);
+            } else {
+              taxableBase = netSubtotal;
+              exemptAmount = 0;
+            }
+          } else if (itbisAmount + residual >= 0) {
+            itbisAmount = roundCurrency(itbisAmount + residual);
+          } else {
+            netSubtotal = targetTotal;
+            taxableBase = 0;
+            exemptAmount = targetTotal;
+            itbisAmount = 0;
+            legalTipAmount = 0;
+          }
+        }
+        totalAmount = roundCurrency(netSubtotal + itbisAmount + legalTipAmount);
+      }
+
+      amountToPayNow = roundCurrency(totalAmount * (clampedDeposit / 100));
+      balanceDue = roundCurrency(totalAmount - amountToPayNow);
+    }
+  }
 
   return {
     isFiscal,
@@ -608,9 +711,12 @@ export async function issueDocumentTransaction(params: {
   items: InvoiceItem[];
   includeLegalTip?: boolean;
   voluntaryTipAmount?: number;
+  isrRetentionAmount?: number;
+  itbisRetentionAmount?: number;
   depositPercentage?: number;
   globalDiscount?: number;
   forceZeroTaxes?: boolean;
+  exactTotalOverride?: number;
 }): Promise<IssuedDocument> {
   return await db.transaction(
     'rw',
@@ -627,6 +733,7 @@ export async function issueDocumentTransaction(params: {
         depositPercentage: params.depositPercentage ?? 100,
         globalDiscount: params.globalDiscount ?? 0,
         forceZeroTaxes: params.forceZeroTaxes ?? false,
+        exactTotalOverride: params.exactTotalOverride,
       });
 
       let documentCode = '';
@@ -680,11 +787,20 @@ export async function issueDocumentTransaction(params: {
           params.voluntaryTipAmount && params.voluntaryTipAmount > 0
             ? roundCurrency(params.voluntaryTipAmount)
             : undefined,
+        isrRetentionAmount:
+          params.isrRetentionAmount && params.isrRetentionAmount > 0
+            ? roundCurrency(params.isrRetentionAmount)
+            : undefined,
+        itbisRetentionAmount:
+          params.itbisRetentionAmount && params.itbisRetentionAmount > 0
+            ? roundCurrency(params.itbisRetentionAmount)
+            : undefined,
         totalAmount: totals.totalAmount,
         amountPaid: totals.amountToPayNow,
         balanceDue: totals.balanceDue,
         goesTo607,
         goesTo606,
+        status: 'ACTIVE',
         createdAt: new Date().toISOString(),
         syncStatus: 'LOCAL_ONLY',
       };

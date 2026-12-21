@@ -1,0 +1,833 @@
+/* BridgePOS. Los formatos impresos y de exportación conservan sus propios estilos. */
+@media screen {
+  .workspace {
+    --canvas: #f3f5f8;
+    --panel: #fff;
+    --line: #dfe5eb;
+    --ink: #17263a;
+    --slate: #536276;
+    --teal: #0f716e;
+    --nav: #112735;
+    --font-ui: Inter, system-ui, sans-serif;
+  }
+  .workspace :focus-visible {
+    outline: 2px solid #0c948a !important;
+    outline-offset: 2px;
+  }
+  .workspace
+    :where(
+      .side-panel,
+      .app-header,
+      nav.fixed,
+      main > div:not(.print-modal-backdrop)
+    ) {
+    font-family: var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .workspace .side-panel {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    background: var(--nav);
+    border-right: 1px solid #ffffff18;
+    width: 80px;
+  }
+  .workspace .side-panel > div:first-child {
+    padding-block: 16px;
+  }
+  .side-panel :is(.nav-long, .brand-name, .brand-caret, .app-name) {
+    display: none;
+  }
+  .workspace .side-panel nav {
+    padding-block: 18px;
+  }
+  .workspace .side-panel nav button,
+  .workspace > nav.fixed button {
+    border-radius: 10px;
+    min-height: 54px;
+  }
+  .workspace nav button svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.7;
+  }
+  .workspace .side-panel nav button > span:last-child,
+  .workspace > nav.fixed button > span:last-child {
+    font: 520 0.72rem var(--font-ui);
+  }
+  .workspace nav button[aria-current="page"] {
+    background: #1c484f;
+    color: #aafaf1;
+  }
+  .workspace nav button[aria-current="page"] > span.absolute {
+    display: none;
+  }
+  .workspace nav button[aria-current="page"] :is(svg, span) {
+    color: inherit;
+  }
+  .workspace > nav.fixed {
+    background: var(--nav);
+    box-shadow: 0 -4px 24px #14233314;
+    padding-bottom: max(0.4rem, env(safe-area-inset-bottom));
+  }
+  .workspace .side-panel > div:last-child {
+    color: #b7cbd4;
+  }
+  .workspace .side-panel > div:last-child span {
+    color: inherit;
+  }
+  .workspace .business-menu {
+    background: #142c3c;
+  }
+  .office.workspace {
+    background: var(--canvas);
+    color: var(--ink);
+  }
+  .office .app-header {
+    height: 78px;
+    border-color: var(--line);
+    background: var(--panel);
+    padding-inline: clamp(16px, 2.45vw, 48px);
+  }
+  .office .app-header h1 {
+    font-size: clamp(1.15rem, 1.58vw, 1.72rem);
+    letter-spacing: -0.03em;
+    font-weight: 640;
+  }
+  .office .app-header button {
+    border-color: var(--line);
+  }
+  .office .app-header button > span.border {
+    background: #dceeea;
+    color: #15685e;
+    border: 0;
+    font-size: 0.66rem;
+    letter-spacing: 0.02em;
+  }
+  .office .app-header > div + div > .hidden {
+    background: none;
+    border: 0;
+    order: -1;
+    color: var(--slate);
+  }
+  .office main {
+    max-width: 1480px;
+    padding-inline: clamp(16px, 2.45vw, 48px);
+    padding-top: 30px;
+  }
+  .office main :where(.shadow-xs, .shadow-sm):not(.print-modal-backdrop *) {
+    box-shadow: 0 1px 3px #11233c06;
+  }
+  .office main :where(.text-xs):not(.print-modal-backdrop *) {
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+  .office main :where(.text-slate-400):not(.print-modal-backdrop *) {
+    color: #607084;
+  }
+  .office main :where(.text-slate-500):not(.print-modal-backdrop *) {
+    color: #526477;
+  }
+  .office main :where(.rounded-2xl):not(.print-modal-backdrop *) {
+    border-radius: 15px;
+  }
+  .office main :where(.rounded-xl):not(.print-modal-backdrop *) {
+    border-radius: 9px;
+  }
+  .office
+    main
+    :where(input:not([type="checkbox"], [type="radio"]), select, button):not(
+      .print-modal-backdrop *
+    ) {
+    min-height: 40px;
+  }
+  .office main :where(button.bg-slate-900):not(.print-modal-backdrop *) {
+    background: var(--teal);
+  }
+  .office main :where(button.bg-slate-900:hover):not(.print-modal-backdrop *) {
+    background: #085c56;
+  }
+  .office main :where(button.bg-slate-900 svg):not(.print-modal-backdrop *) {
+    color: white;
+  }
+  .office
+    main
+    :is(button, input, select, textarea):not(.print-modal-backdrop *) {
+    transition:
+      color 0.16s,
+      background 0.16s,
+      border-color 0.16s;
+  }
+  .office main :where(button.border-b-2.border-slate-900) {
+    color: var(--teal);
+    border-color: currentColor;
+  }
+  .office main table:not(.print-modal-backdrop *) {
+    background: var(--panel);
+  }
+  .office main table:not(.print-modal-backdrop *) th {
+    font: 600 0.77rem var(--font-ui);
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--slate);
+    background: #eef2f6;
+    padding-block: 16px;
+    white-space: nowrap;
+  }
+  .office main table:not(.print-modal-backdrop *) td {
+    padding-block: 14px;
+    font-size: 0.84rem;
+  }
+  .office main table:not(.print-modal-backdrop *) td button {
+    min-width: 40px;
+    color: #506777;
+  }
+  .office main table:not(.print-modal-backdrop *) tbody tr:hover {
+    background: #f5fbfa;
+  }
+  .office main table:not(.print-modal-backdrop *) td button:hover {
+    background: #e3edee;
+    color: #103335;
+  }
+  .office main .order-stats {
+    background: var(--nav);
+    border: 1px solid #193746;
+    gap: 0;
+    border-radius: 16px;
+    padding: 26px 0;
+    color: white;
+  }
+  .order-stats > div {
+    padding: 4px clamp(18px, 2vw, 38px);
+    background: none;
+    border: none;
+    border-radius: 0;
+  }
+  .office main .order-stats > div {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .order-stats > div + div {
+    border-left: 1px solid #ffffff29;
+  }
+  .order-stats > div span:first-child {
+    color: #c4d2db;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    font-weight: 480;
+    letter-spacing: 0;
+  }
+  .order-stats > div span + span {
+    font: 560 clamp(1.35rem, 2vw, 2.05rem)/1.25 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.028em;
+    color: white;
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+  }
+  .order-stats > div:nth-child(2) span + span {
+    color: #84ebd5;
+  }
+  .order-stats > div:nth-child(3) span + span {
+    color: #ffd590;
+  }
+  .office main .order-detail > .grid .justify-between {
+    gap: 12px;
+  }
+  .office
+    main
+    .order-detail
+    > .grid
+    .justify-between:has(
+      > span.font-mono:last-child,
+      > span.text-teal-700:last-child
+    ) {
+    align-items: baseline;
+  }
+  .office
+    main
+    .order-detail
+    > .grid
+    .justify-between
+    > span:is(.text-teal-700, .text-slate-900):last-child {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .office main .order-detail > .grid .justify-between:has(> span.inline-flex) {
+    flex-wrap: wrap;
+  }
+  .office
+    main
+    table:not(.print-modal-backdrop *)
+    td:is(.font-mono, .text-right) {
+    white-space: nowrap;
+  }
+  .office main table:not(.print-modal-backdrop *) :is(th, td) {
+    padding-inline: 14px;
+  }
+  .office main .bg-slate-900 :is(.text-slate-400, .text-slate-500) {
+    color: #b8c9db;
+  }
+  .office main > div > .fixed.inset-0 {
+    margin: 0;
+  }
+  .office main .order-toolbar {
+    background: none;
+    box-shadow: none;
+    border: 0;
+    padding: 0;
+    gap: 18px;
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+  .order-tools {
+    justify-content: flex-end;
+  }
+  .order-tools > div {
+    margin-right: auto;
+  }
+  .office main .order-tools input {
+    width: clamp(240px, 25vw, 390px);
+    height: 44px;
+    padding-left: 38px;
+  }
+  .order-tools input::placeholder {
+    color: #68778c;
+  }
+  .office main .order-tools button {
+    min-height: 44px;
+    padding-inline: 18px;
+    font-weight: 560;
+  }
+  .office main .order-tabs {
+    border-bottom: 1px solid #d6dfe6;
+    border-radius: 0;
+    gap: clamp(14px, 2.3vw, 34px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .office main .order-tabs button {
+    padding: 10px 0 14px;
+    color: var(--slate);
+    font-size: 0.88rem;
+    white-space: nowrap;
+    border-radius: 0;
+    font-weight: 490;
+    border-bottom: 2px solid transparent;
+    min-height: 46px;
+  }
+  .office main .order-tabs button:is(.bg-slate-900, :hover) {
+    color: var(--teal);
+    background: none;
+    border-color: var(--teal);
+    font-weight: 590;
+  }
+  .office main .order-detail {
+    padding: 24px;
+    border-color: var(--line);
+  }
+  .order-detail .uppercase {
+    letter-spacing: 0;
+    text-transform: none;
+    font-size: 0.77rem;
+  }
+  .order-detail [class~="text-[11px]"] {
+    font-size: 0.8rem;
+    line-height: 1.5;
+  }
+  .order-detail > div:first-child strong {
+    font-size: 1rem;
+    letter-spacing: -0.02em;
+  }
+  .order-detail .order-totals {
+    background: none;
+    border: 0;
+    padding: 0;
+    gap: 26px;
+  }
+  .order-detail .order-totals span:first-child {
+    font: 530 0.75rem var(--font-ui);
+    padding-bottom: 4px;
+    letter-spacing: 0;
+  }
+  .order-detail .order-totals .text-xs {
+    font: 670 0.95rem var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .order-detail .order-actions {
+    padding-top: 18px;
+    gap: 14px;
+  }
+  .office .order-detail .order-actions button {
+    min-height: 39px;
+    font-size: 0.8rem;
+    font-weight: 550;
+  }
+  .office main .order-actions > div:first-child button.bg-slate-900 {
+    background: #d9f0ee;
+    color: #065a54;
+  }
+  .office[data-section="REPORTS"] main > div > div.flex {
+    flex-wrap: wrap;
+  }
+  .office[data-section="REPORTS"] main h1 {
+    font-size: 1.12rem;
+    line-height: 1.3;
+  }
+  .office[data-section="REPORTS"] main > div > div.grid > div {
+    padding: 22px;
+  }
+  .office[data-section="SETTINGS"]
+    main
+    > div
+    > .overflow-x-auto
+    > div.min-w-max {
+    gap: 22px;
+  }
+  .office[data-section="CATALOG"] main > div > .flex {
+    flex-wrap: wrap;
+  }
+  @media (min-width: 1240px) {
+    .office .side-panel {
+      width: 226px;
+      background: #fff;
+      border-color: var(--line);
+    }
+    .office .side-panel > div:first-child {
+      padding: 15px 12px;
+    }
+    .office .side-panel .brand-picker {
+      flex-direction: row;
+      background: none;
+      border: 0;
+      box-shadow: none;
+      gap: 11px;
+      text-align: left;
+      padding-inline: 6px;
+      justify-content: start;
+      width: 100%;
+      color: var(--ink);
+      font-size: 0.85rem;
+      font-weight: 650;
+      line-height: 1.25;
+    }
+    .office .side-panel .brand-picker:hover {
+      background: #eff4f7;
+    }
+    .office .side-panel .brand-symbol {
+      background: var(--nav);
+      border-radius: 10px;
+      width: 38px;
+      height: 38px;
+      justify-content: center;
+      flex-shrink: 0;
+      color: white;
+    }
+    .office .side-panel .brand-picker .absolute {
+      left: 36px;
+      bottom: 2px;
+      border-color: #fff;
+    }
+    .office .side-panel .business-menu {
+      left: 0;
+      top: calc(100% + 10px);
+    }
+    .office .side-panel :is(.nav-long, .brand-name, .brand-caret, .app-name) {
+      display: block;
+    }
+    .office .side-panel .brand-caret {
+      margin-left: auto;
+    }
+    .office .side-panel .nav-short {
+      display: none;
+    }
+    .office .side-panel nav {
+      border-top: 1px solid var(--line);
+    }
+    .office .side-panel nav button {
+      min-height: 48px;
+      flex-direction: row;
+      padding: 0 12px;
+      gap: 12px;
+      justify-content: start;
+      color: var(--slate);
+    }
+    .office .side-panel nav button > span:last-child {
+      font-size: 0.84rem;
+      letter-spacing: -0.01em;
+    }
+    .office .side-panel nav button:not([aria-current="page"]):hover {
+      background: #f2f5f8;
+    }
+    .office .side-panel nav button[aria-current="page"] {
+      color: #096763;
+      background: #def1ef;
+    }
+    .office .side-panel nav button :is(span, svg) {
+      color: inherit;
+    }
+    .office .side-panel > div:last-child {
+      flex-direction: row;
+      justify-content: center;
+      border-color: var(--line);
+      padding: 23px;
+      font-size: 0.84rem;
+      color: var(--slate);
+      font-weight: 600;
+    }
+  }
+  /* Terminales de mostrador y salón */
+  .terminal.workspace {
+    background: #111e2b;
+    color: #eff6fc;
+  }
+  .terminal .app-header {
+    height: 54px;
+    background: var(--nav);
+  }
+  .terminal .app-header h1 {
+    font-weight: 550;
+    font-size: 0.92rem;
+  }
+  .terminal main :is(.sales, .floor) {
+    background: #101e2b;
+  }
+  .terminal .sales > div:first-child,
+  .terminal .floor > div:first-child {
+    background: #182c3b;
+  }
+  .terminal .sales input {
+    background: #0c1a27;
+    font-size: 0.88rem;
+  }
+  .terminal .sales input::placeholder {
+    color: #b0c2d0;
+  }
+  .sales .sales-products {
+    grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr));
+    gap: 16px;
+  }
+  .sales .sales-products button {
+    padding: 18px;
+    min-height: 174px;
+    border-radius: 13px;
+    background: #203749;
+    border: 1px solid #ffffff10;
+    box-shadow: none;
+  }
+  .sales .sales-products button:not(:disabled):hover {
+    background: #26475b;
+    border-color: #80d6d1;
+  }
+  .sales-products button > span:first-child {
+    width: 4px;
+    height: 44px;
+    top: 18px;
+    left: 0;
+    border-radius: 0 3px 3px 0;
+  }
+  .sales-products button > div:first-of-type {
+    padding-right: 0;
+  }
+  .sales-products button:has(.tabular-nums.absolute) > div:first-of-type {
+    padding-right: 24px;
+  }
+  .sales-products button h4 {
+    font-size: 0.96rem;
+    line-height: 1.32;
+    letter-spacing: -0.01em;
+    font-weight: 560;
+  }
+  .sales-products button > div:last-child {
+    align-items: start;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .sales-products button > div:last-child > span {
+    font: 650 1.14rem var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .sales-products button .text-slate-400 {
+    color: #bdd0dd;
+    font-size: 0.73rem;
+  }
+  .sales-products button .font-mono.rounded {
+    font-weight: 520;
+    font-size: 0.72rem;
+  }
+  .terminal main :where(button.rounded-xl:not(.print-modal-backdrop *)) {
+    min-height: 48px;
+  }
+  .terminal .floor .zone {
+    background: #152b3b;
+    border: 1px solid #314659;
+    border-radius: 18px;
+  }
+  .floor .zone button:not(:disabled) {
+    transition:
+      background 0.2s,
+      border-color 0.2s;
+  }
+  .floor .zone button.free {
+    background: #213e4e;
+    border: 1px solid #436171;
+  }
+  .floor .zone button.free:hover {
+    background: #294c5b;
+  }
+  .floor .zone button.occupied {
+    background: #37291e;
+  }
+  .floor .zone button.billing {
+    background: #13374c;
+  }
+  .floor .zone button .tabular-nums.text-base {
+    font: 620 1.14rem var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .floor .zone .text-slate-400 {
+    color: #b7cbd5;
+  }
+  @media (max-width: 1140px) {
+    .office main .order-detail > div:first-child {
+      flex-direction: column;
+      align-items: start;
+    }
+    .order-detail .order-totals {
+      width: 100%;
+      text-align: left;
+    }
+  }
+  @media (max-width: 767px) {
+    .office main {
+      padding: 20px 14px 100px;
+    }
+    .workspace .app-header {
+      gap: 6px;
+      min-height: 64px;
+      height: auto;
+      padding: 8px 10px;
+      flex-wrap: wrap;
+    }
+    .workspace .app-header > div:first-child {
+      flex: 1;
+      gap: 0;
+    }
+    .workspace .app-header > div:first-child > div:first-child {
+      max-width: 100%;
+    }
+    .workspace .app-header > div:first-child > div:first-child > button {
+      max-width: 100%;
+      padding-inline: 9px;
+    }
+    .workspace
+      .app-header
+      > div:first-child
+      > div:first-child
+      > button
+      > span.truncate {
+      max-width: none;
+      min-width: 0;
+    }
+    .workspace .app-header h1 {
+      font-size: 1.14rem;
+    }
+    .workspace .app-header > div:first-child {
+      flex-direction: column;
+      align-items: start;
+      gap: 10px;
+    }
+    .workspace .app-header > div + div {
+      align-self: start;
+      height: 44px;
+    }
+    .workspace .app-header > div:first-child h1 {
+      max-width: calc(100vw - 20px);
+      line-height: 1.25;
+    }
+    .workspace .app-header > div:first-child:has(> h1) {
+      flex-wrap: wrap;
+      row-gap: 10px;
+    }
+    .office .app-header > div:first-child > h1 {
+      width: calc(100vw - 20px);
+      white-space: normal;
+      overflow: visible;
+      order: 2;
+    }
+    .office .app-header > div + div {
+      align-self: start;
+      height: 44px;
+    }
+    .workspace .app-header > div + div button {
+      gap: 4px;
+      padding-inline: 8px;
+    }
+    .workspace .app-header > div + div button > .truncate {
+      max-width: 24vw;
+    }
+    .office
+      main
+      :where(input:not([type="radio"], [type="checkbox"]), button, select):not(
+        .print-modal-backdrop *
+      ) {
+      min-height: 44px;
+    }
+    .office
+      main
+      input:not([type="checkbox"], [type="radio"], .print-modal-backdrop *),
+    .office main select:not(.print-modal-backdrop *) {
+      font-size: 1rem;
+    }
+    .office main .order-stats {
+      grid-template-columns: 1fr 1fr;
+      padding: 18px 0;
+      row-gap: 20px;
+    }
+    .order-stats > div {
+      padding: 0 15px;
+    }
+    .order-stats > div:first-child {
+      grid-column: 1/-1;
+    }
+    .order-stats > div:nth-child(2) {
+      border: 0;
+    }
+    .order-stats > div span:first-child {
+      font-size: 0.76rem;
+      min-height: 2.95em;
+    }
+    .order-stats > div span + span {
+      font-size: clamp(0.97rem, 4.3vw, 1.22rem);
+      margin-top: 4px;
+    }
+    .order-stats > div:first-child span:first-child {
+      min-height: 0;
+    }
+    .office main .order-tools {
+      align-items: stretch;
+    }
+    .order-stats > div:first-child span + span {
+      font-size: 1.72rem;
+    }
+    .office main .order-tools {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .order-tools > div {
+      width: 100%;
+      grid-column: 1/-1;
+    }
+    .office main .order-tools input {
+      width: 100%;
+    }
+    .office main .order-tools button {
+      min-height: 48px;
+      font-size: 0.8rem;
+      padding: 8px;
+      justify-content: center;
+      line-height: 1.28;
+    }
+    .office main .order-tabs {
+      gap: 22px;
+    }
+    .office main .order-detail {
+      padding: 16px;
+    }
+    .office main .order-detail .order-totals {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .order-totals > div {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .order-detail .order-totals span:first-child {
+      padding: 0;
+    }
+    .order-detail .order-actions > div {
+      display: grid;
+      width: 100%;
+      grid-template-columns: 1fr 1fr;
+    }
+    .order-detail .order-actions > div + div {
+      grid-template-columns: 1fr;
+    }
+    .office .order-detail .order-actions button {
+      min-height: 44px;
+      justify-content: center;
+    }
+    .terminal .sales-products {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .sales .sales-products button {
+      padding: 12px;
+      overflow-wrap: anywhere;
+    }
+    .sales-products button h4 {
+      font-size: 0.86rem;
+    }
+    .sales-products button > div:last-child > span {
+      font-size: 0.98rem;
+    }
+    .workspace > nav.fixed button {
+      flex: 1;
+      min-width: 0;
+      padding-inline: 3px;
+      min-height: 48px;
+    }
+    .workspace > nav.fixed button > span:last-child {
+      font-size: 0.67rem;
+    }
+  }
+  @media (max-width: 420px) {
+    .workspace .app-header > div + div button > svg:first-child {
+      display: none;
+    }
+    .workspace .app-header > div + div button > .truncate {
+      max-width: 22vw;
+    }
+  }
+  @media (max-width: 600px) {
+    .office main table:not(.print-modal-backdrop *) td:nth-child(2) {
+      min-width: 177px;
+    }
+    .office main .order-detail > .grid .justify-between {
+      flex-wrap: wrap;
+      gap: 5px 12px;
+    }
+    .office main .order-detail > .grid .justify-between > span:first-child {
+      overflow-wrap: anywhere;
+    }
+    .office main .order-detail > .grid .justify-between > span:last-child {
+      margin-left: auto;
+    }
+    .office .order-stats > div {
+      padding-inline: 12px;
+    }
+    .office .order-stats > div:not(:first-child) span:first-child {
+      display: flex;
+      align-items: end;
+    }
+    .terminal .sales > div:first-child > div:first-child {
+      gap: 6px;
+    }
+    .terminal .sales > div:first-child > div:first-child > div:first-child {
+      flex-basis: 100%;
+    }
+    .terminal .sales > div:first-child > div:first-child button {
+      padding-inline: 9px;
+      font-size: 0.75rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .workspace * {
+      transition: none !important;
+    }
+  }
+}

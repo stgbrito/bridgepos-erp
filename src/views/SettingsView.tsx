@@ -1430,7 +1430,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               ? 'bg-emerald-100 text-emerald-900'
                               : u.role === 'CAMARERO'
                               ? 'bg-sky-100 text-sky-900'
-                              : 'bg-purple-100 text-purple-900'
+                              : 'bg-teal-100 text-teal-900'
                           }`}
                         >
                           {u.role}

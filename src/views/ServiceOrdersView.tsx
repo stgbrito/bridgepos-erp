@@ -167,6 +167,8 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
     'INTERNAL'
   );
   const [payNcfType, setPayNcfType] = useState<'B01' | 'B02'>('B01');
+  const [payClientRnc, setPayClientRnc] = useState<string>('');
+  const [payErrorMsg, setPayErrorMsg] = useState<string | null>(null);
 
   // Modal de Impresión Dual
   const [printData, setPrintData] = useState<PrintableDocumentData | null>(
@@ -501,12 +503,15 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
     setPayDocMode(order.isFiscal ? 'FISCAL' : 'INTERNAL');
     const clientMatch = clients.find((c) => c.id === order.clientId);
     setPayNcfType(clientMatch?.preferredNcfType || 'B01');
+    setPayClientRnc(order.clientRncOrCedula || clientMatch?.rncOrCedula || '');
+    setPayErrorMsg(null);
   };
 
   // Registrar el abono o emitir la factura fiscal NCF
   const handleConfirmOrderPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!paymentOrder || !paymentOrder.id) return;
+    setPayErrorMsg(null);
 
     try {
       let updatedSubtotal = paymentOrder.subtotal;
@@ -517,9 +522,19 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
       let ncfType = paymentOrder.ncfType;
       let authorizationNo = paymentOrder.authorizationNo;
       let expirationDate = paymentOrder.expirationDate;
+      let resolvedClientRnc = paymentOrder.clientRncOrCedula;
 
       // Si el usuario solicita Factura Fiscal (NCF) y la orden aún era interna
       if (payDocMode === 'FISCAL' && !paymentOrder.isFiscal) {
+        const cleanPayRnc = payClientRnc.replace(/\D/g, '');
+        if (cleanPayRnc.length !== 9 && cleanPayRnc.length !== 11) {
+          const msg =
+            'Para emitir Factura Fiscal (NCF) debe ingresar un RNC (9 dígitos) o Cédula (11 dígitos) válido.';
+          setPayErrorMsg(msg);
+          showToast(msg);
+          return;
+        }
+        resolvedClientRnc = cleanPayRnc;
         const consumed = await consumeNextNCF(payNcfType);
         const fiscalTotals = calculateInvoiceTotals(paymentOrder.items, {
           isFiscal: true,
@@ -545,7 +560,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
           authorizationNo: consumed.authorizationNo,
           expirationDate: consumed.expirationDate,
           customerName: paymentOrder.clientName,
-          customerRncOrCedula: paymentOrder.clientRncOrCedula,
+          customerRncOrCedula: resolvedClientRnc,
           customerPhone: paymentOrder.clientPhone,
           items: paymentOrder.items,
           subtotal: fiscalTotals.netSubtotal,
@@ -609,6 +624,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
 
       const updatedOrder: ServiceOrder = {
         ...paymentOrder,
+        clientRncOrCedula: resolvedClientRnc,
         status: nextStatus,
         isFiscal: updatedIsFiscal,
         ncfType,
@@ -715,9 +731,9 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
       )}
 
       {/* TARJETAS DE RESUMEN DE ÓRDENES Y ABONOS */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="order-stats grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+          <span className="text-[11px] font-semibold text-slate-400 block">
             Total en Órdenes Activas
           </span>
           <span className="text-xl font-mono font-bold text-slate-900 mt-1 block">
@@ -729,7 +745,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-600 block">
+          <span className="text-[11px] font-semibold text-teal-600 block">
             Total Abonado / Cobrado
           </span>
           <span className="text-xl font-mono font-bold text-teal-700 mt-1 block">
@@ -741,7 +757,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-600 block">
+          <span className="text-[11px] font-semibold text-amber-600 block">
             Balance Pendiente por Cobrar
           </span>
           <span className="text-xl font-mono font-bold text-slate-900 mt-1 block">
@@ -754,8 +770,8 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
       </div>
 
       {/* BARRA DE FILTROS Y ACCIONES RÁPIDAS */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="order-toolbar flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">
+        <div className="order-tabs flex flex-wrap items-center gap-1.5">
           {(
             [
               { id: 'ALL', label: 'Todas' },
@@ -781,7 +797,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="order-tools flex flex-wrap items-center gap-2.5">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -853,8 +869,8 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
 
             return (
               <div
-                key={order.id}
-                className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-slate-300 transition-all space-y-4"
+                key={order.id ?? `${order.brandId}-${order.orderCode}`}
+                className="order-detail bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-slate-300 transition-all space-y-4"
               >
                 {/* FILA SUPERIOR: CÓDIGO, CLIENTE, ESTADO Y TOTALES */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -899,7 +915,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
                   </div>
 
                   {/* MONTOS: TOTAL ACORDADO, ABONADO Y BALANCE PENDIENTE */}
-                  <div className="grid grid-cols-3 gap-4 bg-slate-50/80 px-4 py-2.5 rounded-xl border border-slate-200/70 shrink-0 text-right font-mono">
+                  <div className="order-totals grid grid-cols-3 gap-4 bg-slate-50/80 px-4 py-2.5 rounded-xl border border-slate-200/70 shrink-0 text-right font-mono">
                     <div>
                       <span className="text-[10px] uppercase font-sans font-semibold text-slate-400 block">
                         Total Acordado
@@ -1013,25 +1029,25 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
                         </div>
                         <div className="grid grid-cols-4 gap-2 font-mono text-[11px] bg-white p-2 rounded-lg border border-stone-200/60">
                           <div>
-                            <span className="text-stone-400 block text-[9px] uppercase">
+                            <span className="text-stone-500 block text-[11px] font-medium">
                               Busto
                             </span>
                             <strong>{order.atelierSpec.bust || '—'}</strong>
                           </div>
                           <div>
-                            <span className="text-stone-400 block text-[9px] uppercase">
+                            <span className="text-stone-500 block text-[11px] font-medium">
                               Cintura
                             </span>
                             <strong>{order.atelierSpec.waist || '—'}</strong>
                           </div>
                           <div>
-                            <span className="text-stone-400 block text-[9px] uppercase">
+                            <span className="text-stone-500 block text-[11px] font-medium">
                               Cadera
                             </span>
                             <strong>{order.atelierSpec.hips || '—'}</strong>
                           </div>
                           <div>
-                            <span className="text-stone-400 block text-[9px] uppercase">
+                            <span className="text-stone-500 block text-[11px] font-medium">
                               Largo
                             </span>
                             <strong>{order.atelierSpec.length || '—'}</strong>
@@ -1080,7 +1096,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
                 </div>
 
                 {/* BARRA INFERIOR: FLUJO DE ESTADOS + BOTONES DE ABONO E IMPRESIÓN */}
-                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <div className="order-actions pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                   {/* CAMBIO DE ESTADO O CONVERSIÓN DE COTIZACIÓN */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     {order.status === 'COTIZACION' ? (
@@ -1897,25 +1913,53 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({
                 </div>
               </div>
 
+              {payErrorMsg && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {payErrorMsg}
+                </div>
+              )}
+
               {payDocMode === 'FISCAL' && !paymentOrder.isFiscal && (
-                <div>
-                  <label className="font-medium text-slate-600 block mb-1">
-                    Serie NCF a Consumir
-                  </label>
-                  <select
-                    value={payNcfType}
-                    onChange={(e) =>
-                      setPayNcfType(e.target.value as 'B01' | 'B02')
-                    }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white font-mono"
-                  >
-                    <option value="B01">
-                      B01 • Factura de Crédito Fiscal (+18% ITBIS)
-                    </option>
-                    <option value="B02">
-                      B02 • Factura de Consumo (+18% ITBIS)
-                    </option>
-                  </select>
+                <div className="space-y-2.5 p-3 rounded-xl bg-amber-50/60 border border-amber-200">
+                  <div>
+                    <label className="font-medium text-slate-700 block mb-1">
+                      Serie NCF a Consumir
+                    </label>
+                    <select
+                      value={payNcfType}
+                      onChange={(e) =>
+                        setPayNcfType(e.target.value as 'B01' | 'B02')
+                      }
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white font-mono"
+                    >
+                      <option value="B01">
+                        B01 • Factura de Crédito Fiscal (+18% ITBIS)
+                      </option>
+                      <option value="B02">
+                        B02 • Factura de Consumo (+18% ITBIS)
+                      </option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">
+                      RNC o Cédula * (Obligatorio para NCF)
+                    </label>
+                    <input
+                      type="text"
+                      value={payClientRnc}
+                      onChange={(e) => {
+                        setPayClientRnc(e.target.value);
+                        setPayErrorMsg(null);
+                      }}
+                      placeholder="Ej: 131880912 o 00112345678"
+                      className={`w-full rounded-xl border px-3 py-2 bg-white font-mono ${
+                        payClientRnc.replace(/\D/g, '').length !== 9 &&
+                        payClientRnc.replace(/\D/g, '').length !== 11
+                          ? 'border-amber-400'
+                          : 'border-emerald-400'
+                      }`}
+                    />
+                  </div>
                 </div>
               )}
 
